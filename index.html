@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>সহিগাইডAI - কাস্টম চ্যাটবট</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        .chat-container { width: 100%; max-width: 500px; height: 90vh; background: white; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); display: flex; flex-direction: column; overflow: hidden; }
+        .header { background: #1a73e8; color: white; padding: 15px; text-align: center; font-size: 1.2em; font-weight: bold; }
+        
+        /* সেটআপ সেকশন */
+        .setup-overlay { padding: 20px; background: #fff; flex: 1; display: flex; flex-direction: column; gap: 15px; justify-content: center; }
+        .setup-overlay h3 { color: #1a73e8; margin-bottom: 10px; text-align: center; }
+        .input-group { display: flex; flex-direction: column; gap: 5px; }
+        .input-group label { font-size: 13px; font-weight: bold; color: #555; }
+        .input-group input, .input-group textarea { padding: 10px; border: 1px solid #ddd; border-radius: 8px; outline: none; }
+        .setup-btn { background: #1a73e8; color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .setup-btn:hover { background: #1557b0; }
+
+        /* চ্যাট সেকশন */
+        .chat-box { flex: 1; padding: 15px; overflow-y: auto; display: none; flex-direction: column; gap: 10px; background-color: #f9f9f9; }
+        .message { max-width: 85%; padding: 10px 15px; border-radius: 15px; font-size: 0.95em; line-height: 1.4; }
+        .user { align-self: flex-end; background: #007bff; color: white; border-bottom-right-radius: 2px; }
+        .bot { align-self: flex-start; background: #e9e9eb; color: #333; border-bottom-left-radius: 2px; }
+        
+        .input-area { padding: 15px; border-top: 1px solid #ddd; display: none; gap: 10px; }
+        .input-area input { flex: 1; padding: 10px 15px; border: 1px solid #ddd; border-radius: 25px; outline: none; }
+        .input-area button { background: #1a73e8; color: white; border: none; padding: 10px 20px; border-radius: 25px; cursor: pointer; }
+        
+        .loading { font-size: 12px; color: #666; display: none; margin: 5px 15px; }
+    </style>
+</head>
+<body>
+
+<div class="chat-container">
+    <div class="header" id="botTitle">সহিগাইডAI</div>
+    
+    <div class="setup-overlay" id="setupSection">
+        <h3>🤖 বট সেটআপ করুন</h3>
+        <div class="input-group">
+            <label>আপনার Gemini API Key:</label>
+            <input type="password" id="apiKeyInput" placeholder="এখানে এপিআই কী দিন...">
+        </div>
+        <div class="input-group">
+            <label>বটের নাম (যেমন: সহিগাইডAI):</label>
+            <input type="text" id="botNameInput" placeholder="বটের একটি নাম দিন...">
+        </div>
+        <div class="input-group">
+            <label>বটের আচরণ (System Instruction):</label>
+            <textarea id="systemInstruction" rows="3" placeholder="যেমন: তুমি একজন রসিক শিক্ষক হিসেবে কথা বলবে..."></textarea>
+        </div>
+        <button class="setup-btn" onclick="startBot()">চ্যাট শুরু করুন</button>
+        <p style="font-size: 11px; text-align: center;"><a href="https://aistudio.google.com/app/apikey" target="_blank">কীভাবে API Key পাবেন?</a></p>
+    </div>
+
+    <div class="chat-box" id="chatBox"></div>
+    <div id="loadingStatus" class="loading">লিখছে...</div>
+
+    <div class="input-area" id="inputArea">
+        <input type="text" id="userInput" placeholder="আপনার বার্তা লিখুন...">
+        <button onclick="sendMessage()">পাঠান</button>
+    </div>
+</div>
+
+<script type="module">
+    import { GoogleGenerativeAI } from "https://esm.run/@google/generative-ai";
+
+    let chatSession;
+    let botName = "সহিগাইডAI";
+
+    window.startBot = function() {
+        const apiKey = document.getElementById('apiKeyInput').value.trim();
+        const customName = document.getElementById('botNameInput').value.trim();
+        const instruction = document.getElementById('systemInstruction').value.trim();
+
+        if (!apiKey) {
+            alert("দয়া করে API Key দিন!");
+            return;
+        }
+
+        try {
+            const genAI = new GoogleGenerativeAI(apiKey);
+            
+            // নাম আপডেট করা
+            if(customName) botName = customName;
+            document.getElementById('botTitle').innerText = botName;
+
+            // মডেল কনফিগারেশন (সিস্টেম ইনস্ট্রাকশন সহ)
+            const model = genAI.getGenerativeModel({ 
+                model: "gemini-1.5-flash",
+                systemInstruction: instruction || "You are a helpful assistant." 
+            });
+
+            chatSession = model.startChat({ history: [] });
+
+            // UI পরিবর্তন করা
+            document.getElementById('setupSection').style.display = 'none';
+            document.getElementById('chatBox').style.display = 'flex';
+            document.getElementById('inputArea').style.display = 'flex';
+
+            appendMessage(`আসসালামু আলাইকুম! আমি ${botName}। আমি প্রস্তুত!`, 'bot');
+
+        } catch (error) {
+            alert("সমস্যা হয়েছে! API Key সঠিক কিনা চেক করুন।");
+            console.error(error);
+        }
+    }
+
+    window.sendMessage = async function() {
+        const inputField = document.getElementById('userInput');
+        const text = inputField.value.trim();
+        const loading = document.getElementById('loadingStatus');
+
+        if (!text || !chatSession) return;
+
+        appendMessage(text, 'user');
+        inputField.value = '';
+        loading.innerText = `${botName} লিখছে...`;
+        loading.style.display = 'block';
+
+        try {
+            const result = await chatSession.sendMessage(text);
+            const response = await result.response;
+            loading.style.display = 'none';
+            appendMessage(response.text(), 'bot');
+        } catch (error) {
+            loading.style.display = 'none';
+            appendMessage("দুঃখিত, কোনো সমস্যা হয়েছে। এপিআই লিমিট চেক করুন।", 'bot');
+        }
+    }
+
+    function appendMessage(text, sender) {
+        const chatBox = document.getElementById('chatBox');
+        const div = document.createElement('div');
+        div.className = `message ${sender}`;
+        div.innerText = text;
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    document.getElementById('userInput').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') sendMessage();
+    });
+</script>
+
+</body>
+</html>
